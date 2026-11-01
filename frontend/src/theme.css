@@ -1,0 +1,209 @@
+/* ==========================================================================
+   IT-Adhesive theme tokens
+   Modes: light | gray | dark   Accents: blue | gray | violet | emerald | rose | amber
+   All colors flow through CSS variables so Tailwind utilities swap at runtime.
+   ========================================================================== */
+
+:root,
+:root[data-mode="light"] {
+  color-scheme: light;
+
+  --surface: #ffffff;
+  --surface-muted: #f8fafc;
+  --surface-sunken: #f1f5f9;
+  --surface-border: #e2e8f0;
+  --surface-hover: #f1f5f9;
+
+  --ink: #0f172a;
+  --ink-muted: #475569;
+  --ink-faint: #94a3b8;
+
+  /* rgb channel triple — consumed as `rgb(var(--shadow-color) / α)` */
+  --shadow-color: 36 46 66;
+
+  --code-bg: #0f172a;
+  --code-fg: #e2e8f0;
+
+  --success-bg: rgb(220 252 231);
+  --success-fg: rgb(22 101 52);
+  --neutral-bg: rgb(241 245 249);
+  --neutral-fg: rgb(71 85 105);
+  --warning-bg: rgb(254 243 199);
+  --warning-fg: rgb(146 64 14);
+  --danger-bg: rgb(254 226 226);
+  --danger-fg: rgb(185 28 28);
+}
+
+:root[data-mode="gray"] {
+  color-scheme: light;
+
+  --surface: #f4f4f5;
+  --surface-muted: #eaeaec;
+  --surface-sunken: #e0e0e3;
+  --surface-border: #d4d4d8;
+  --surface-hover: #e4e4e7;
+
+  --ink: #18181b;
+  --ink-muted: #52525b;
+  --ink-faint: #a1a1aa;
+
+  --shadow-color: 48 48 54;
+
+  --code-bg: #18181b;
+  --code-fg: #e4e4e7;
+
+  --success-bg: rgb(209 250 229);
+  --success-fg: rgb(6 95 70);
+  --neutral-bg: rgb(228 228 231);
+  --neutral-fg: rgb(63 63 70);
+  --warning-bg: rgb(253 230 138);
+  --warning-fg: rgb(161 98 7);
+  --danger-bg: rgb(252 211 211);
+  --danger-fg: rgb(153 27 27);
+}
+
+:root[data-mode="dark"] {
+  color-scheme: dark;
+
+  --surface: #161b22;
+  --surface-muted: #0d1117;
+  --surface-sunken: #010409;
+  --surface-border: #30363d;
+  --surface-hover: #21262d;
+
+  --ink: #e6edf3;
+  --ink-muted: #9198a1;
+  --ink-faint: #6e7681;
+
+  --shadow-color: 0 0 0;
+
+  --code-bg: #010409;
+  --code-fg: #c9d1d9;
+
+  --success-bg: rgb(46 160 67 / 0.15);
+  --success-fg: rgb(63 185 80);
+  --neutral-bg: rgb(110 118 129 / 0.15);
+  --neutral-fg: rgb(139 148 158);
+  --warning-bg: rgb(187 128 9 / 0.15);
+  --warning-fg: rgb(210 153 34);
+  --danger-bg: rgb(248 81 73 / 0.15);
+  --danger-fg: rgb(248 81 73);
+}
+
+/* --------------------------------------------------------------------------
+   Accent palettes — each defines the full primary scale used by Tailwind
+   -------------------------------------------------------------------------- */
+
+:root,
+:root[data-accent="blue"] {
+  --accent-50: #eff6ff;
+  --accent-100: #dbeafe;
+  --accent-200: #bfdbfe;
+  --accent-300: #93c5fd;
+  --accent-400: #60a5fa;
+  --accent-500: #3b82f6;
+  --accent-600: #2563eb;
+  --accent-700: #1d4ed8;
+  --accent-800: #1e40af;
+  --accent-900: #1e3a8a;
+}
+
+:root[data-accent="gray"] {
+  --accent-50: #fafafa;
+  --accent-100: #f4f4f5;
+  --accent-200: #e4e4e7;
+  --accent-300: #d4d4d8;
+  --accent-400: #a1a1aa;
+  --accent-500: #71717a;
+  --accent-600: #52525b;
+  --accent-700: #3f3f46;
+  --accent-800: #27272a;
+  --accent-900: #18181b;
+}
+
+:root[data-accent="violet"] {
+  --accent-50: #f5f3ff;
+  --accent-100: #ede9fe;
+  --accent-200: #ddd6fe;
+  --accent-300: #c4b5fd;
+  --accent-400: #a78bfa;
+  --accent-500: #8b5cf6;
+  --accent-600: #7c3aed;
+  --accent-700: #6d28d9;
+  --accent-800: #5b21b6;
+  --accent-900: #4c1d95;
+}
+
+:root[data-accent="emerald"] {
+  --accent-50: #ecfdf5;
+  --accent-100: #d1fae5;
+  --accent-200: #a7f3d0;
+  --accent-300: #6ee7b7;
+  --accent-400: #34d399;
+  --accent-500: #10b981;
+  --accent-600: #059669;
+  --accent-700: #047857;
+  --accent-800: #065f46;
+  --accent-900: #064e3b;
+}
+
+:root[data-accent="rose"] {
+  --accent-50: #fff1f2;
+  --accent-100: #ffe4e6;
+  --accent-200: #fecdd3;
+  --accent-300: #fda4af;
+  --accent-400: #fb7185;
+  --accent-500: #f43f5e;
+  --accent-600: #e11d48;
+  --accent-700: #be123c;
+  --accent-800: #9f1239;
+  --accent-900: #881337;
+}
+
+:root[data-accent="amber"] {
+  --accent-50: #fffbeb;
+  --accent-100: #fef3c7;
+  --accent-200: #fde68a;
+  --accent-300: #fcd34d;
+  --accent-400: #fbbf24;
+  --accent-500: #f59e0b;
+  --accent-600: #d97706;
+  --accent-700: #b45309;
+  --accent-800: #92400e;
+  --accent-900: #78350f;
+}
+
+/* Dark-mode accent adjustments: lift midtones for contrast on dark surfaces */
+:root[data-mode="dark"][data-accent="blue"] {
+  --accent-500: #60a5fa;
+  --accent-600: #3b82f6;
+}
+:root[data-mode="dark"][data-accent="gray"] {
+  --accent-400: #d4d4d8;
+  --accent-500: #a1a1aa;
+  --accent-600: #71717a;
+}
+:root[data-mode="dark"][data-accent="violet"] {
+  --accent-500: #a78bfa;
+  --accent-600: #8b5cf6;
+}
+:root[data-mode="dark"][data-accent="emerald"] {
+  --accent-500: #34d399;
+  --accent-600: #10b981;
+}
+:root[data-mode="dark"][data-accent="rose"] {
+  --accent-500: #fb7185;
+  --accent-600: #f43f5e;
+}
+:root[data-mode="dark"][data-accent="amber"] {
+  --accent-500: #fbbf24;
+  --accent-600: #f59e0b;
+}
+
+/* Same lift for gray mode (mid-tone surfaces) */
+:root[data-mode="gray"][data-accent="blue"] { --accent-600: #1d4ed8; }
+:root[data-mode="gray"][data-accent="gray"] { --accent-600: #3f3f46; }
+:root[data-mode="gray"][data-accent="violet"] { --accent-600: #6d28d9; }
+:root[data-mode="gray"][data-accent="emerald"] { --accent-600: #047857; }
+:root[data-mode="gray"][data-accent="rose"] { --accent-600: #be123c; }
+:root[data-mode="gray"][data-accent="amber"] { --accent-600: #b45309; }
