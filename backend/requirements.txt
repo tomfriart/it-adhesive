@@ -20,7 +20,7 @@ cryptography==50.0.2
     #   joserfc
 cssselect2==0.10.1
     # via weasyprint
-django==5.2.18
+django==6.1.2
     # via
     #   -r requirements.in
     #   django-otp
@@ -39,7 +39,7 @@ django-redis==6.0.0
     # via -r requirements.in
 djangorestframework==3.18.3
     # via -r requirements.in
-fonttools==4.68.0
+fonttools[woff]==4.68.0
     # via weasyprint
 gunicorn==26.2.0
     # via -r requirements.in
@@ -53,7 +53,7 @@ nh3==0.3.7
     # via -r requirements.in
 pillow==13.0.0
     # via weasyprint
-psycopg==3.3.6
+psycopg[binary]==3.3.6
     # via -r requirements.in
 psycopg-binary==3.3.6
     # via psycopg
@@ -71,7 +71,7 @@ redis==8.1.0
     # via django-redis
 requests==2.34.2
     # via -r requirements.in
-sentry-sdk==2.73.0
+sentry-sdk[django]==2.73.0
     # via -r requirements.in
 sqlparse==0.6.0
     # via django
@@ -82,9 +82,7 @@ tinycss2==1.5.1
 tinyhtml5==2.1.0
     # via weasyprint
 typing-extensions==4.16.0
-    # via
-    #   psycopg
-    #   python-docx
+    # via python-docx
 urllib3==2.8.0
     # via
     #   requests
