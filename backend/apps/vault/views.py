@@ -373,7 +373,7 @@ class VaultItemViewSet(OrderingMixin, OrgAccessMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def archive(self, request, pk=None):
-        """Soft-hide an item (IT-Glue style); it stays reachable via include_archived."""
+        """Soft-hide an item (IT Glue style); it stays reachable via include_archived."""
         item = self.get_object()
         item.archived = True
         item.updated_by = request.user

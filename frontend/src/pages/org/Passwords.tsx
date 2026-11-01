@@ -212,7 +212,7 @@ export function PasswordsPage() {
   );
 }
 
-/** Copy-username / copy-password / open-url icons (IT-Glue Actions column). */
+/** Copy-username / copy-password / open-url icons (IT Glue Actions column). */
 function RowActions({ item }: { item: VaultItem }) {
   const toast = useToast();
 

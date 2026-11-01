@@ -523,7 +523,7 @@ class SslCertificate(models.Model):
 
 
 class FlexibleAssetType(models.Model):
-    """User-defined asset types with custom fields (IT-Glue 'flexible assets')."""
+    """User-defined asset types with custom fields (IT Glue 'flexible assets')."""
 
     organization = models.ForeignKey(
         "core.Organization", on_delete=models.CASCADE, related_name="flexible_asset_types"

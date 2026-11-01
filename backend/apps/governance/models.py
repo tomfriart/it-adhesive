@@ -53,7 +53,7 @@ class Notification(models.Model):
 
 
 class CompletionProfile(models.Model):
-    """Org-level documentation completeness targets (IT-Glue completion profiles)."""
+    """Org-level documentation completeness targets (IT Glue completion profiles)."""
 
     organization = models.OneToOneField("core.Organization", on_delete=models.CASCADE, related_name="completion_profile")
     require_configurations = models.BooleanField(default=True)

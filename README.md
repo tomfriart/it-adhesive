@@ -30,7 +30,7 @@
 
 ## What is IT-Adhesive?
 
-IT-Adhesive is a **self-hosted IT documentation platform** in the spirit of IT-Glue: a single place for an MSP or internal IT team to record everything it needs to know about the environments it supports.
+IT-Adhesive is a **self-hosted IT documentation platform** in the spirit of IT Glue: a single place for an MSP or internal IT team to record everything it needs to know about the environments it supports.
 
 Instead of spreading knowledge across a wiki, a spreadsheet of IP addresses, a shared password sheet, a calendar full of certificate renewals and someone's memory, IT-Adhesive keeps organizations, configurations, contacts, documents, domains, certificates, checklists, passwords and custom assets in one searchable workspace.
 
@@ -749,7 +749,7 @@ The platform also supports scheduled encrypted JSON snapshots from the governanc
 
 ## FAQ
 
-**Does this replace IT-Glue?**
+**Does this replace IT Glue?**
 It covers the same core workflow — organizations, configurations, contacts, documents, domains, SSL, passwords and flexible assets — with a modern self-hosted stack. It is smaller than a mature commercial product and should be evaluated against your requirements.
 
 **Where is the data stored?**

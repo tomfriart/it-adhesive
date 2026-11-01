@@ -17,7 +17,7 @@ class VaultItem(models.Model):
     category = models.CharField(max_length=16, choices=Category.choices, default=Category.PASSWORD)
     username = models.CharField(max_length=255, blank=True, default="")
     url = models.CharField(max_length=500, blank=True, default="")
-    # direct links to documented assets (IT-Glue style)
+    # direct links to documented assets (IT Glue style)
     document = models.ForeignKey(
         "assets.Document", null=True, blank=True, on_delete=models.SET_NULL, related_name="vault_items"
     )

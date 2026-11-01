@@ -8,7 +8,7 @@ export function isViewable(mimeType: string): boolean {
 
 /**
  * Full-screen in-platform file viewer: PDFs and images render inside the app
- * (like IT-Glue), with download always available.
+ * (like IT Glue), with download always available.
  */
 export function FileViewer({
   attachment,
