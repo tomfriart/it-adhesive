@@ -1,5 +1,5 @@
 # Build stage
-FROM node:20-alpine AS build
+FROM node:26-alpine AS build
 ARG GIT_SHA=dev
 ENV GIT_SHA=${GIT_SHA}
 WORKDIR /app
