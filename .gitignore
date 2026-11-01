@@ -1,0 +1,36 @@
+# env
+.env
+!.env.example
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+htmlcov/
+.coverage
+
+# node
+node_modules/
+dist/
+demo-dist/
+.vite/
+
+# misc
+.DS_Store
+*.log
+.idea/
+.vscode/
+
+# local backups
+backups/
+
+# data exports / database dumps (never commit real data)
+*.dump
+*.sql
+*.sqlite
+*.sqlite3
+*.tar.gz
+*.tgz
