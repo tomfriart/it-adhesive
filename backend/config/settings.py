@@ -261,7 +261,7 @@ if not ITADHESIVE_MASTER_KEY:
 # --- Observability -----------------------------------------------------------
 
 GIT_SHA = os.environ.get("GIT_SHA", "unknown")
-APP_VERSION = os.environ.get("APP_VERSION", "1.0.0")
+APP_VERSION = os.environ.get("APP_VERSION", "1.0.1")
 BUILD_DATE = os.environ.get("BUILD_DATE", "")
 APP_CHANNEL = os.environ.get("APP_CHANNEL", "production")
 SLOW_REQUEST_MS = env_int("SLOW_REQUEST_MS", 1000)

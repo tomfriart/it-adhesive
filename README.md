@@ -6,9 +6,9 @@
 
 **Self-hosted IT documentation, passwords and asset management — one source of truth.**
 
-**Version 1.0.0**
+**Version 1.0.1**
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](https://github.com/tomfriart/it-adhesive/releases)
+[![Version](https://img.shields.io/badge/version-1.0.1-blue.svg)](https://github.com/tomfriart/it-adhesive/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Django 5](https://img.shields.io/badge/backend-Django%205-0C4B33.svg)](https://www.djangoproject.com/)
 [![React 18](https://img.shields.io/badge/frontend-React%2018-61DAFB.svg)](https://react.dev/)
