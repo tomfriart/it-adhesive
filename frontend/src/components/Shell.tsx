@@ -4,7 +4,7 @@ import { useAuth } from "../lib/auth";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Notification, Organization, SidebarSection } from "../lib/api";
 import { SidebarIcon } from "../lib/icons";
-import { Bell, Building2, ChevronDown, Home, Info, Keyboard, LogOut, Menu, Search, ShieldCheck, X } from "lucide-react";
+import { Bell, Building2, ChevronDown, Home, Info, Keyboard, LayoutDashboard, LogOut, Menu, Search, ShieldCheck, X } from "lucide-react";
 import { AboutDialog } from "./AboutDialog";
 import { ThemeControls } from "./ThemeMenu";
 import { UploadProgress } from "../lib/upload";
@@ -348,14 +348,14 @@ export function Shell({ children }: { children: ReactNode }) {
               <div className="mb-4">
                 <div className="px-4 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Global</div>
                 <NavLink to="/" end className={({ isActive }) =>
-                  `block px-4 py-1.5 text-sm ${isActive ? "bg-surface-hover text-primary-600 font-medium" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`
+                  `flex items-center gap-2 px-4 py-1.5 text-sm ${isActive ? "bg-surface-hover text-primary-600 font-medium" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`
                 }>
-                  Dashboard
+                  <LayoutDashboard className="h-4 w-4" /> Dashboard
                 </NavLink>
                 <NavLink to="/organizations" className={({ isActive }) =>
-                  `block px-4 py-1.5 text-sm ${isActive ? "bg-surface-hover text-primary-600 font-medium" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`
+                  `flex items-center gap-2 px-4 py-1.5 text-sm ${isActive ? "bg-surface-hover text-primary-600 font-medium" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`
                 }>
-                  Organizations
+                  <Building2 className="h-4 w-4" /> Organizations
                 </NavLink>
               </div>
             )}

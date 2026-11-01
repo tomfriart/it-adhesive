@@ -65,8 +65,8 @@ function actionPhrase(action: string): string {
 
 function roleBadge(role: string) {
   if (role === "administrator") return "badge-warning";
-  if (role === "editor") return "badge-neutral";
-  return "badge-archived";
+  if (role === "editor") return "badge-success";
+  return "badge-neutral";
 }
 
 function mfaLabel(source: User["mfa_source"]): string {
@@ -467,7 +467,7 @@ function UsersConsole() {
                             {userName(user)}
                           </span>
                           {user.is_break_glass && <span className="badge-warning shrink-0 whitespace-nowrap">break-glass</span>}
-                          {user.id === meId && <span className="text-[10px] text-ink-faint">you</span>}
+                          {user.id === meId && <span className="badge-primary shrink-0 text-[10px]">you</span>}
                         </div>
                         <div className="truncate text-[11px] text-ink-faint">{user.email}</div>
                       </div>
@@ -560,10 +560,10 @@ function UsersConsole() {
 
               <div className="space-y-2 border-b border-surface-border p-4">
                 <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Security</div>
-                <button type="button" className="btn-secondary w-full text-left text-xs" onClick={() => openEdit(selectedUser)}>
+                <button type="button" className="btn-primary w-full text-left text-xs" onClick={() => openEdit(selectedUser)}>
                   Edit user
                 </button>
-                <button type="button" className="btn-secondary w-full text-left text-xs" onClick={() => resetPassword.mutate(selectedUser)}>
+                <button type="button" className="btn-warning w-full text-left text-xs" onClick={() => resetPassword.mutate(selectedUser)}>
                   Reset password
                 </button>
                 {selectedUser.mfa_enabled && (
@@ -578,7 +578,7 @@ function UsersConsole() {
                 )}
                 <button
                   type="button"
-                  className="btn-secondary w-full text-left text-xs"
+                  className={`${selectedUser.is_active ? "btn-danger" : "btn-success"} w-full text-left text-xs`}
                   onClick={() => toggleActive.mutate({ id: selectedUser.id, is_active: !selectedUser.is_active })}
                 >
                   {selectedUser.is_active ? "Deactivate" : "Activate"}
