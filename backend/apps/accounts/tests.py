@@ -320,8 +320,8 @@ class PasswordPolicyTests(TestCase):
         self.policy.save()
 
     def test_minimum_length_and_complexity(self):
-        from django.core.exceptions import ValidationError
         from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError
 
         self.policy.password_require_upper = True
         self.policy.password_require_number = True
@@ -334,8 +334,8 @@ class PasswordPolicyTests(TestCase):
         validate_password("LongEnough1!")
 
     def test_common_password_toggle(self):
-        from django.core.exceptions import ValidationError
         from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError
 
         with self.assertRaises(ValidationError):
             validate_password("password12345")
@@ -344,8 +344,9 @@ class PasswordPolicyTests(TestCase):
         validate_password("password12345")
 
     def test_password_history_prevents_reuse(self):
-        from django.core.exceptions import ValidationError
         from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError
+
         from apps.accounts.password_policy import record_password_change
 
         user = make_user("history@t.local", "reader")
@@ -362,6 +363,7 @@ class PasswordPolicyTests(TestCase):
         from datetime import timedelta
 
         from django.utils import timezone
+
         from apps.accounts.password_policy import mark_password_expired, password_expired
 
         user = make_user("expiry@t.local", "reader")
@@ -376,8 +378,8 @@ class PasswordPolicyTests(TestCase):
         self.assertTrue(user.must_change_password)
 
     def test_sso_only_users_are_ignored(self):
-        from apps.accounts.security import mfa_required_for
         from apps.accounts.password_policy import password_expired
+        from apps.accounts.security import mfa_required_for
 
         user = make_user("sso-policy@t.local", "administrator")
         user.set_unusable_password()
@@ -389,6 +391,7 @@ class PasswordPolicyTests(TestCase):
 class LockoutPolicyTests(TestCase):
     def setUp(self):
         from django.core.cache import cache
+
         from apps.accounts.models import SecuritySettings
 
         cache.clear()
@@ -419,7 +422,7 @@ class LockoutPolicyTests(TestCase):
         self.assertFalse(is_locked("login", "person@t.local"))
 
 
-class MfaPolicyTests(TestCase):
+class PlatformMfaPolicyTests(TestCase):
     def setUp(self):
         from apps.accounts.models import SecuritySettings
 
@@ -446,6 +449,7 @@ class MfaPolicyTests(TestCase):
         from datetime import timedelta
 
         from django.utils import timezone
+
         from apps.accounts.security import mfa_required_for
 
         user = make_user("grace@t.local", "reader")
@@ -484,6 +488,7 @@ class MfaPolicyTests(TestCase):
 class SessionPolicyTests(TestCase):
     def setUp(self):
         from django.core.cache import cache
+
         from apps.accounts.models import SecuritySettings
 
         cache.clear()
@@ -607,7 +612,6 @@ class SecurityPolicyApiTests(TestCase):
         self.assertEqual(client.get("/api/settings/security-policy/").status_code, 403)
 
     def test_force_change_skips_sso_only_and_break_glass(self):
-        from apps.accounts.models import User
 
         local = make_user("force-local@t.local", "reader")
         local.set_password("CorrectHorse1!")

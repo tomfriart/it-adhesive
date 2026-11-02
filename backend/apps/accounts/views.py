@@ -31,11 +31,6 @@ from apps.accounts.security import (
     mfa_setup_required_for,
     record_failure,
 )
-from apps.accounts.sessions import (
-    delete_session_record,
-    establish_session,
-    revoke_user_sessions,
-)
 from apps.accounts.serializers import (
     LoginSerializer,
     MfaVerifySerializer,
@@ -43,6 +38,11 @@ from apps.accounts.serializers import (
     UserAdminSerializer,
     UserGroupSerializer,
     UserSerializer,
+)
+from apps.accounts.sessions import (
+    delete_session_record,
+    establish_session,
+    revoke_user_sessions,
 )
 from apps.activity.models import log_action
 

@@ -1235,7 +1235,6 @@ def _require_platform_admin(user):
 
 def _security_account_counts():
     """Policy-scope counts and advisory lists used by the Security page."""
-    from datetime import timedelta
 
     from django.utils import timezone
 
