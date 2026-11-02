@@ -1,6 +1,5 @@
 from django.conf import settings
 from django.contrib.auth import get_user_model, update_session_auth_hash
-from django.contrib.auth import login as django_login
 from django.contrib.auth import logout as django_logout
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -25,11 +24,17 @@ from apps.accounts.models import (
     Role,
     UserGroup,
 )
+from apps.accounts.password_policy import mark_password_expired, record_password_change
 from apps.accounts.security import (
     clear_failures,
     is_locked,
     mfa_setup_required_for,
     record_failure,
+)
+from apps.accounts.sessions import (
+    delete_session_record,
+    establish_session,
+    revoke_user_sessions,
 )
 from apps.accounts.serializers import (
     LoginSerializer,
@@ -168,6 +173,7 @@ class LoginView(APIView):
             )
 
         clear_failures("login", email or user.email)
+        mark_password_expired(user)
 
         if user.mfa_enabled and not user.is_break_glass:
             request.session.flush()
@@ -184,7 +190,7 @@ class LoginView(APIView):
             log_action("auth.mfa_setup_required", user=user, ip=_client_ip(request))
             return Response({"requires_mfa_setup": True})
 
-        django_login(request, user)
+        establish_session(request, user)
         user.last_login_ip = _client_ip(request)
         user.save(update_fields=["last_login_ip"])
         log_action("auth.login", user=user, ip=_client_ip(request))
@@ -239,7 +245,7 @@ class MfaVerifyView(APIView):
             clear_failures("mfa", pending)
         request.session.pop("mfa_pending_user_id", None)
         request.session.pop("mfa_pending_ts", None)
-        django_login(request, user)
+        establish_session(request, user)
         user.last_login_ip = _client_ip(request)
         user.save(update_fields=["last_login_ip"])
         log_action("auth.login_mfa", user=user, ip=_client_ip(request))
@@ -251,8 +257,10 @@ class LogoutView(APIView):
 
     def post(self, request):
         user = request.user
+        key = request.session.session_key
         log_action("auth.logout", user=user, ip=_client_ip(request))
         django_logout(request)
+        delete_session_record(key)
         return Response({"ok": True})
 
 
@@ -287,12 +295,15 @@ class MeView(APIView):
         if user.has_usable_password() and not user.is_break_glass and not user.must_change_password:
             if not user.check_password(current):
                 raise ValidationError({"current_password": "Current password is incorrect."})
+        previous_hash = user.password
         user.set_password(new_password)
+        record_password_change(user, previous_hash)
         user.must_change_password = False
-        user.save(update_fields=["password", "must_change_password"])
+        user.save(update_fields=["password", "must_change_password", "password_changed_at"])
         # Keep the current session valid after rotating the password hash; other
         # sessions are invalidated by Django's session auth hash check.
         update_session_auth_hash(request, user)
+        revoke_user_sessions(user, except_key=request.session.session_key)
         log_action("auth.password_changed", user=user, ip=_client_ip(request))
         return Response({"ok": True, "detail": "Password changed."})
 
@@ -332,7 +343,7 @@ class MfaConfirmView(APIView):
         if pending:
             request.session.pop("mfa_setup_pending_user_id", None)
             request.session.pop("mfa_setup_pending_ts", None)
-            django_login(request, user)
+            establish_session(request, user)
             user.last_login_ip = _client_ip(request)
             user.save(update_fields=["last_login_ip"])
             log_action("auth.login_mfa_setup", user=user, ip=_client_ip(request))
@@ -412,7 +423,8 @@ def oidc_callback(request):
         user, claims, assurance = oidc_service.complete_login(request, code, state)
     except oidc_service.OidcError as exc:
         log_action("auth.oidc_failed", ip=_client_ip(request), changes={"error": str(exc)})
-        return HttpResponseRedirect(f"/login?error={exc.status_code}")
+        code = "mfa_required" if "MFA is required" in str(exc) else exc.status_code
+        return HttpResponseRedirect(f"/login?error={code}")
     request.session["oidc_last_id_token"] = claims.get("id_token", "")
     log_action(
         "auth.oidc_login",
@@ -441,7 +453,9 @@ class OidcLogoutView(APIView):
 
     def post(self, request):
         end_url = oidc_service.rp_initiated_logout_url(request)
+        key = request.session.session_key
         django_logout(request)
+        delete_session_record(key)
         return Response({"ok": True, "redirect": end_url})
 
 
@@ -468,8 +482,11 @@ def oidc_backchannel_logout(request):
 
     from django.contrib.sessions.models import Session
 
+    from apps.accounts.models import UserSession
+
     for rec in sessions.select_related("user"):
         Session.objects.filter(session_key=rec.session_key).delete()
+        UserSession.objects.filter(session_key=rec.session_key).delete()
         log_action("auth.oidc_backchannel_logout", user=rec.user, ip=_client_ip(request), changes={"sub": sub})
         rec.delete()
     return Response({"ok": True})
@@ -724,9 +741,12 @@ class UserViewSet(viewsets.ModelViewSet):
             validate_password(temp, user=target)
         except DjangoValidationError as exc:
             raise ValidationError({"password": list(exc.messages)})
+        previous_hash = target.password
         target.set_password(temp)
+        record_password_change(target, previous_hash)
         target.must_change_password = True
-        target.save(update_fields=["password", "must_change_password"])
+        target.save(update_fields=["password", "must_change_password", "password_changed_at"])
+        revoke_user_sessions(target, except_key=request.session.session_key)
         log_action("admin.password_reset", user=request.user, object_type="user", object_id=target.pk,
                    object_label=target.email, ip=_client_ip(request))
         return Response({"detail": "Password reset. Communicate the temporary password securely; the user must change it at next login.", "password": temp})

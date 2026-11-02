@@ -1233,21 +1233,74 @@ def _require_platform_admin(user):
         raise PermissionDenied("Platform administrator access required.")
 
 
+def _security_account_counts():
+    """Policy-scope counts and advisory lists used by the Security page."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.accounts.models import SecuritySettings, User
+    from apps.accounts.password_policy import password_expired
+    from apps.accounts.security import mfa_grace_until
+
+    policy = SecuritySettings.get_solo()
+    users = list(User.objects.filter(is_active=True).prefetch_related("oidc_identities"))
+    local = [u for u in users if u.has_usable_password()]
+    sso = [u for u in users if not u.has_usable_password() and bool(u.oidc_identities.all())]
+    pending = [u for u in users if not u.has_usable_password() and not u.oidc_identities.all()]
+    expired = [u for u in local if password_expired(u, policy)]
+    grace = []
+    if policy.mfa_grace_days > 0:
+        for user in local:
+            until = mfa_grace_until(user, policy)
+            if not until or until <= timezone.now() or user.mfa_enabled or user.sso_mfa_verified_at:
+                continue
+            if policy.require_local_mfa or (policy.require_admin_mfa and user.is_administrator()):
+                grace.append({
+                    "id": user.pk,
+                    "email": user.email,
+                    "role": user.role,
+                    "until": until,
+                })
+    sso_admins = [
+        {"id": u.pk, "email": u.email}
+        for u in users
+        if u.is_administrator() and not u.has_usable_password() and not u.sso_mfa_verified_at
+    ]
+    return {
+        "local_password_accounts": len(local),
+        "sso_only_accounts": len(sso),
+        "pending_accounts": len(pending),
+        "password_expired": len(expired),
+        "users_mfa_grace": grace,
+        "sso_admins_without_mfa": sso_admins,
+    }
+
+
+def _policy_payload(policy):
+    from apps.accounts.serializers import SecurityPolicySerializer
+
+    data = SecurityPolicySerializer(policy).data
+    data["counts"] = _security_account_counts()
+    return data
+
+
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def platform_security(request):
     """Platform-level authentication, MFA and network posture."""
     from django.conf import settings
+    from django.db.models import Q
 
     from apps.accounts.models import OidcConfig, SecuritySettings, User
+    from apps.accounts.security import mfa_setup_required_for
     from apps.governance.models import IpAllowlistEntry
 
     user = request.user
     _require_platform_admin(user)
 
-    from django.db.models import Q
-
     oidc = OidcConfig.objects.first()
+    policy = SecuritySettings.get_solo()
     # Break-glass accounts bypass MFA by design; exclude them from the
     # coverage denominator (the Users page uses the same rule).
     active = User.objects.filter(is_active=True, is_break_glass=False)
@@ -1263,26 +1316,22 @@ def platform_security(request):
             is_break_glass=False,
         ).values("id", "email", "role")[:10]
     )
-    from apps.accounts.security import mfa_setup_required_for
 
     required_missing = [
         {"id": u.pk, "email": u.email, "role": u.role}
         for u in active
         if mfa_setup_required_for(u)
     ][:100]
-    security_settings = SecuritySettings.get_solo()
-    min_length = 12
-    for validator in settings.AUTH_PASSWORD_VALIDATORS:
-        if validator.get("NAME", "").endswith("MinimumLengthValidator"):
-            min_length = validator.get("OPTIONS", {}).get("min_length", min_length)
     allowlists = list(
         IpAllowlistEntry.objects.filter(active=True)
         .select_related("organization")
         .values("organization_id", "organization__name", "cidr", "note")
     )
+    counts = _security_account_counts()
     return Response({
-        "session_hours": round(settings.SESSION_COOKIE_AGE / 3600),
-        "password_min_length": min_length,
+        "session_hours": policy.session_idle_hours,
+        "session_absolute_hours": policy.session_absolute_hours,
+        "password_min_length": policy.password_min_length,
         "break_glass_path": settings.BREAK_GLASS_PATH,
         "https_enforced": settings.USE_HTTPS,
         "sso": {
@@ -1300,9 +1349,12 @@ def platform_security(request):
             "local": mfa_local,
             "sso": mfa_sso,
             "coverage": round(100 * mfa_count / active_count) if active_count else 100,
-            "require_local_mfa": security_settings.require_local_mfa,
+            "require_local_mfa": policy.require_local_mfa,
+            "require_admin_mfa": policy.require_admin_mfa,
+            "grace_days": policy.mfa_grace_days,
             "required_missing": len(required_missing),
         },
+        "counts": counts,
         "users_without_mfa": without_mfa,
         "users_required_missing_mfa": required_missing,
         "ip_allowlists": allowlists,
@@ -1312,28 +1364,176 @@ def platform_security(request):
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated])
 def security_policy(request):
-    """Read/update the platform local-MFA policy (administrators only)."""
+    """Read/update the platform authentication and session policy."""
     from apps.accounts.models import SecuritySettings
+    from apps.accounts.serializers import SecurityPolicySerializer
 
     _require_platform_admin(request.user)
-    settings_obj = SecuritySettings.get_solo()
+    policy = SecuritySettings.get_solo()
     if request.method == "PATCH":
-        if "require_local_mfa" in request.data:
-            settings_obj.require_local_mfa = bool(request.data.get("require_local_mfa"))
-        settings_obj.save()
-        log_action(
-            "admin.security_settings_updated",
-            user=request.user,
-            object_type="security_settings",
-            object_id=settings_obj.pk,
-            object_label="Security settings",
-            changes={"require_local_mfa": settings_obj.require_local_mfa},
-            ip=_ip(request),
-        )
+        before = {
+            field: getattr(policy, field)
+            for field in SecurityPolicySerializer.Meta.fields
+            if hasattr(policy, field)
+        }
+        serializer = SecurityPolicySerializer(policy, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        changed = {
+            field: getattr(policy, field)
+            for field in serializer.validated_data
+            if before.get(field) != getattr(policy, field)
+        }
+        if changed:
+            log_action(
+                "admin.security_settings_updated",
+                user=request.user,
+                object_type="security_settings",
+                object_id=policy.pk,
+                object_label="Security settings",
+                changes=changed,
+                ip=_ip(request),
+            )
+    return Response(_policy_payload(policy))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def security_force_password_change(request):
+    """Force local-password users to change their password at next login."""
+    from apps.accounts.models import User
+
+    _require_platform_admin(request.user)
+    include_break_glass = bool(request.data.get("include_break_glass"))
+    targets = User.objects.filter(is_active=True).exclude(password="").exclude(password__startswith="!")
+    if not include_break_glass:
+        targets = targets.exclude(is_break_glass=True)
+    count = targets.update(must_change_password=True)
+    log_action(
+        "admin.password_force_change",
+        user=request.user,
+        object_type="security_settings",
+        object_label="Local password accounts",
+        changes={"count": count, "include_break_glass": include_break_glass},
+        ip=_ip(request),
+    )
+    return Response({"ok": True, "count": count})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def security_unlock_account(request):
+    """Clear password/MFA failure counters for an account."""
+    from apps.accounts.models import User
+    from apps.accounts.security import clear_failures
+
+    _require_platform_admin(request.user)
+    email = str(request.data.get("email") or "").strip().lower()
+    if not email:
+        raise ValidationError({"email": "Enter the account email."})
+    target = User.objects.filter(email__iexact=email).first()
+    clear_failures("login", email)
+    if target:
+        clear_failures("mfa", target.pk)
+    log_action(
+        "admin.account_unlocked",
+        user=request.user,
+        object_type="user",
+        object_id=target.pk if target else "",
+        object_label=email,
+        changes={"found": bool(target)},
+        ip=_ip(request),
+    )
+    return Response({"ok": True, "found": bool(target)})
+
+
+def _session_payload(session, current_key):
+    return {
+        "id": session.pk,
+        "user_email": session.user.email,
+        "ip": session.ip,
+        "browser": session.browser,
+        "os": session.os,
+        "user_agent": session.user_agent,
+        "created_at": session.created_at,
+        "last_seen_at": session.last_seen_at,
+        "expires_at": session.expires_at,
+        "is_current": session.session_key == current_key,
+    }
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def security_sessions(request):
+    """Active platform sessions across all users."""
+    from django.utils import timezone
+
+    from apps.accounts.models import UserSession
+
+    _require_platform_admin(request.user)
+    now = timezone.now()
+    rows = (
+        UserSession.objects.filter(revoked_at__isnull=True)
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+        .select_related("user")
+        .order_by("-last_seen_at")[:100]
+    )
     return Response({
-        "require_local_mfa": settings_obj.require_local_mfa,
-        "updated_at": settings_obj.updated_at,
+        "sessions": [_session_payload(row, request.session.session_key) for row in rows]
     })
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def security_revoke_session(request, pk):
+    """Revoke one active session."""
+    from apps.accounts.models import UserSession
+    from apps.accounts.sessions import revoke_session_record
+
+    _require_platform_admin(request.user)
+    target = get_object_or_404(UserSession, pk=pk, revoked_at__isnull=True)
+    if target.session_key == request.session.session_key:
+        raise ValidationError("You cannot revoke your current session here.")
+    revoke_session_record(target.session_key)
+    log_action(
+        "admin.session_revoked",
+        user=request.user,
+        object_type="user_session",
+        object_id=target.pk,
+        object_label=target.user.email,
+        ip=_ip(request),
+    )
+    return Response({"ok": True})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def security_sign_out_all(request):
+    """Invalidate every session except the administrator performing the action."""
+    from django.db.models import F
+    from django.utils import timezone
+
+    from apps.accounts.models import User, UserSession
+
+    _require_platform_admin(request.user)
+    current_key = request.session.session_key
+    User.objects.update(session_version=F("session_version") + 1)
+    revoked = (
+        UserSession.objects.filter(revoked_at__isnull=True)
+        .exclude(session_key=current_key or "")
+        .update(revoked_at=timezone.now())
+    )
+    request.user.refresh_from_db()
+    request.session["session_version"] = request.user.session_version
+    log_action(
+        "admin.sessions_revoked",
+        user=request.user,
+        object_type="security_settings",
+        object_label="All sessions",
+        changes={"revoked": revoked},
+        ip=_ip(request),
+    )
+    return Response({"ok": True, "revoked": revoked})
 
 
 @api_view(["GET"])

@@ -6,9 +6,9 @@
 
 **Self-hosted IT documentation, passwords and asset management — one source of truth.**
 
-**Version 1.0.1**
+**Version 1.1.0**
 
-[![Version](https://img.shields.io/badge/version-1.0.1-blue.svg)](https://github.com/tomfriart/it-adhesive/releases)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://github.com/tomfriart/it-adhesive/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Django 5](https://img.shields.io/badge/backend-Django%205-0C4B33.svg)](https://www.djangoproject.com/)
 [![React 18](https://img.shields.io/badge/frontend-React%2018-61DAFB.svg)](https://react.dev/)
@@ -155,6 +155,8 @@ All screenshots come from the real application running with a deliberately ficti
 
 <img src="docs/screenshots/settings.png" alt="Platform settings overview" />
 
+<img src="docs/screenshots/security-mfa.png" alt="Security and MFA policy with password rules, lockout, MFA and session controls" />
+
 <img src="docs/screenshots/users-groups.png" alt="Users, roles and MFA coverage" />
 
 <img src="docs/screenshots/sso.png" alt="OIDC single sign-on configuration" />
@@ -294,7 +296,10 @@ Every authentication event and every write is appended to a **hash-chained audit
 ### Authentication & SSO
 
 - **Local accounts** with Argon2 password hashing
-- **TOTP MFA** with QR enrolment and one-time backup codes
+- **Configurable local password policy**: minimum length, character classes, common-password blocking, history and optional expiry
+- **Login protection**: configurable per-account lockout with an administrator unlock action
+- **TOTP MFA** with QR enrolment and one-time backup codes, plus an optional administrator-MFA requirement
+- **Session policy**: idle and absolute lifetime, active-session visibility and per-device or global revocation
 - **OIDC relying party** for Authentik or any standard IdP:
   - Authorization Code + PKCE (S256)
   - Discovery and JWKS `id_token` validation
@@ -643,6 +648,9 @@ See [`DEPLOYMENT.md`](DEPLOYMENT.md) for a production runbook and [`docs/backup-
 
 - **All secrets encrypted at rest** with AES-256-GCM envelope encryption; the master key is environment-only.
 - **Argon2** password hashing; TOTP MFA with backup codes.
+- **Local password policy** with configurable length, complexity, history and optional expiry; **login lockout** is configurable and can be cleared by an administrator.
+- **Session management** with idle/absolute timeouts, a session registry, per-device revocation and global sign-out.
+- **SSO-only accounts stay under IdP control**: the platform does not reset their passwords, enrol their MFA or manage their IdP lockout. If administrator MFA is required, an SSO login must carry an MFA assertion from the IdP.
 - **OIDC** uses Authorization Code + PKCE, nonce/state validation, JWKS signature verification and JIT provisioning.
 - **Break-glass** account is an application administrator, not a Django superuser. `/admin/` is restricted to private networks and rate-limited; it is not part of the normal workflow.
 - **Per-item ACLs** on documents and vault reveals.

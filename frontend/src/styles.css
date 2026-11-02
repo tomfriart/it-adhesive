@@ -120,6 +120,35 @@ body {
     @apply badge bg-warning-bg text-warning-fg uppercase tracking-wide;
     border: 1px solid var(--warning-fg);
   }
+  .audit-table td {
+    @apply py-3;
+  }
+  .audit-table th {
+    @apply py-2.5;
+  }
+  .audit-badge {
+    @apply inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[11px] font-medium;
+  }
+  .audit-badge-neutral {
+    background: var(--neutral-bg);
+    color: var(--neutral-fg);
+  }
+  .audit-badge-info {
+    background: color-mix(in srgb, var(--accent-500) 16%, transparent);
+    color: var(--accent-500);
+  }
+  .audit-badge-violet {
+    background: var(--audit-violet-bg);
+    color: var(--audit-violet-fg);
+  }
+  .audit-badge-warning {
+    background: var(--warning-bg);
+    color: var(--warning-fg);
+  }
+  .audit-badge-danger {
+    background: var(--danger-bg);
+    color: var(--danger-fg);
+  }
   .row-archived td {
     @apply opacity-60;
   }

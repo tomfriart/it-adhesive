@@ -51,7 +51,7 @@ services:
       context: ./backend
       args:
         GIT_SHA: ${GIT_SHA:-dev}
-        APP_VERSION: ${APP_VERSION:-1.0.1}
+        APP_VERSION: ${APP_VERSION:-1.1.0}
         BUILD_DATE: ${BUILD_DATE:-unknown}
     mem_limit: 2g
     env_file: .env
@@ -87,7 +87,7 @@ services:
       context: ./backend
       args:
         GIT_SHA: ${GIT_SHA:-dev}
-        APP_VERSION: ${APP_VERSION:-1.0.1}
+        APP_VERSION: ${APP_VERSION:-1.1.0}
         BUILD_DATE: ${BUILD_DATE:-unknown}
     mem_limit: 2g
     env_file: .env
@@ -125,7 +125,7 @@ services:
       args:
         PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
         GIT_SHA: ${GIT_SHA:-dev}
-        APP_VERSION: ${APP_VERSION:-1.0.1}
+        APP_VERSION: ${APP_VERSION:-1.1.0}
         BUILD_DATE: ${BUILD_DATE:-unknown}
     mem_limit: 256m
     ports:

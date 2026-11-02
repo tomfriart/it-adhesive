@@ -63,12 +63,12 @@ class LoginCsrfTests(TestCase):
 
 class LoginLockoutTests(TestCase):
     def test_account_locks_after_repeated_failures(self):
-        from apps.accounts.security import MAX_FAILURES, clear_failures, is_locked, record_failure
+        from apps.accounts.security import clear_failures, is_locked, lockout_config, record_failure
 
         email = "lockout@t.local"
         clear_failures("login", email)
         try:
-            for _ in range(MAX_FAILURES):
+            for _ in range(lockout_config()["max_failures"]):
                 record_failure("login", email)
             self.assertTrue(is_locked("login", email))
         finally:
@@ -306,3 +306,343 @@ class MfaPolicyAdminValidationTests(TestCase):
         self.assertEqual(r.status_code, 200, r.data)
         user.refresh_from_db()
         self.assertEqual(user.mfa_policy, MfaPolicy.REQUIRED)
+
+
+class PasswordPolicyTests(TestCase):
+    def setUp(self):
+        from apps.accounts.models import SecuritySettings
+
+        self.policy = SecuritySettings.get_solo()
+        self.policy.password_min_length = 12
+        self.policy.password_history_count = 5
+        self.policy.password_block_common = True
+        self.policy.password_max_age_days = 0
+        self.policy.save()
+
+    def test_minimum_length_and_complexity(self):
+        from django.core.exceptions import ValidationError
+        from django.contrib.auth.password_validation import validate_password
+
+        self.policy.password_require_upper = True
+        self.policy.password_require_number = True
+        self.policy.password_require_symbol = True
+        self.policy.save()
+        with self.assertRaises(ValidationError):
+            validate_password("short")
+        with self.assertRaises(ValidationError):
+            validate_password("longenoughpassword")
+        validate_password("LongEnough1!")
+
+    def test_common_password_toggle(self):
+        from django.core.exceptions import ValidationError
+        from django.contrib.auth.password_validation import validate_password
+
+        with self.assertRaises(ValidationError):
+            validate_password("password12345")
+        self.policy.password_block_common = False
+        self.policy.save()
+        validate_password("password12345")
+
+    def test_password_history_prevents_reuse(self):
+        from django.core.exceptions import ValidationError
+        from django.contrib.auth.password_validation import validate_password
+        from apps.accounts.password_policy import record_password_change
+
+        user = make_user("history@t.local", "reader")
+        user.set_password("OldPassword1!")
+        user.save()
+        old_hash = user.password
+        user.set_password("NewPassword2!")
+        record_password_change(user, old_hash)
+        user.save()
+        with self.assertRaises(ValidationError):
+            validate_password("OldPassword1!", user=user)
+
+    def test_password_expiry_marks_must_change(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+        from apps.accounts.password_policy import mark_password_expired, password_expired
+
+        user = make_user("expiry@t.local", "reader")
+        user.set_password("OldPassword1!")
+        user.password_changed_at = timezone.now() - timedelta(days=31)
+        user.save()
+        self.policy.password_max_age_days = 30
+        self.policy.save()
+        self.assertTrue(password_expired(user))
+        self.assertTrue(mark_password_expired(user))
+        user.refresh_from_db()
+        self.assertTrue(user.must_change_password)
+
+    def test_sso_only_users_are_ignored(self):
+        from apps.accounts.security import mfa_required_for
+        from apps.accounts.password_policy import password_expired
+
+        user = make_user("sso-policy@t.local", "administrator")
+        user.set_unusable_password()
+        user.save()
+        self.assertFalse(password_expired(user))
+        self.assertFalse(mfa_required_for(user))
+
+
+class LockoutPolicyTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        from apps.accounts.models import SecuritySettings
+
+        cache.clear()
+        self.policy = SecuritySettings.get_solo()
+        self.policy.lockout_enabled = True
+        self.policy.lockout_max_failures = 2
+        self.policy.lockout_window_minutes = 15
+        self.policy.lockout_minutes = 15
+        self.policy.save()
+
+    def test_configurable_threshold(self):
+        from apps.accounts.security import clear_failures, is_locked, record_failure
+
+        record_failure("login", "person@t.local")
+        self.assertFalse(is_locked("login", "person@t.local"))
+        record_failure("login", "person@t.local")
+        self.assertTrue(is_locked("login", "person@t.local"))
+        clear_failures("login", "person@t.local")
+        self.assertFalse(is_locked("login", "person@t.local"))
+
+    def test_disabling_lockout_stops_counting(self):
+        from apps.accounts.security import is_locked, record_failure
+
+        self.policy.lockout_enabled = False
+        self.policy.save()
+        for _ in range(5):
+            self.assertEqual(record_failure("login", "person@t.local"), 0)
+        self.assertFalse(is_locked("login", "person@t.local"))
+
+
+class MfaPolicyTests(TestCase):
+    def setUp(self):
+        from apps.accounts.models import SecuritySettings
+
+        self.policy = SecuritySettings.get_solo()
+        self.policy.require_local_mfa = False
+        self.policy.require_admin_mfa = False
+        self.policy.mfa_grace_days = 0
+        self.policy.save()
+
+    def test_admin_requirement_for_local_admin(self):
+        from apps.accounts.security import mfa_required_for
+
+        admin = make_user("local-admin@t.local", "administrator")
+        admin.set_password("CorrectHorse1!")
+        admin.save()
+        self.policy.require_admin_mfa = True
+        self.policy.save()
+        self.assertTrue(mfa_required_for(admin))
+        admin.sso_mfa_verified_at = admin.created_at
+        admin.save(update_fields=["sso_mfa_verified_at"])
+        self.assertFalse(mfa_required_for(admin))
+
+    def test_grace_period_for_local_users(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+        from apps.accounts.security import mfa_required_for
+
+        user = make_user("grace@t.local", "reader")
+        user.set_password("CorrectHorse1!")
+        user.save()
+        self.policy.require_local_mfa = True
+        self.policy.mfa_grace_days = 7
+        self.policy.save()
+        self.assertFalse(mfa_required_for(user))
+        User.objects.filter(pk=user.pk).update(created_at=timezone.now() - timedelta(days=8))
+        user.refresh_from_db()
+        self.assertTrue(mfa_required_for(user))
+
+    def test_sso_admin_requires_assertion(self):
+        from apps.accounts.security import mfa_required_for, sso_mfa_required_for
+
+        admin = make_user("sso-admin@t.local", "administrator")
+        admin.set_unusable_password()
+        admin.save()
+        self.policy.require_admin_mfa = True
+        self.policy.save()
+        self.assertFalse(mfa_required_for(admin))
+        self.assertTrue(sso_mfa_required_for(admin, False))
+        self.assertFalse(sso_mfa_required_for(admin, True))
+
+        reader = make_user("sso-reader@t.local", "reader")
+        reader.set_unusable_password()
+        reader.save()
+        self.assertFalse(sso_mfa_required_for(reader, False))
+
+        admin.is_break_glass = True
+        admin.save()
+        self.assertFalse(sso_mfa_required_for(admin, False))
+
+
+class SessionPolicyTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        from apps.accounts.models import SecuritySettings
+
+        cache.clear()
+        self.policy = SecuritySettings.get_solo()
+        self.policy.session_idle_hours = 12
+        self.policy.session_absolute_hours = 0
+        self.policy.lockout_enabled = True
+        self.policy.save()
+        self.admin = make_user("session-admin@t.local", "administrator")
+        self.admin.set_password("CorrectHorse1!")
+        self.admin.save()
+        self.reader = make_user("session-reader@t.local", "reader")
+        self.reader.set_password("CorrectHorse1!")
+        self.reader.save()
+
+    def login(self, email, password="CorrectHorse1!"):
+        client = APIClient()
+        response = client.post("/api/auth/login", {"email": email, "password": password}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        return client
+
+    def test_login_registers_session_and_policy(self):
+        from apps.accounts.models import UserSession
+
+        client = self.login(self.reader.email)
+        self.assertEqual(UserSession.objects.filter(user=self.reader).count(), 1)
+        self.assertEqual(client.session.get("session_version"), self.reader.session_version)
+        self.assertTrue(client.session.get("auth_started_at"))
+
+    def test_absolute_lifetime_rejects_session(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        self.policy.session_absolute_hours = 1
+        self.policy.save()
+        client = self.login(self.reader.email)
+        from django.contrib.sessions.backends.db import SessionStore
+
+        store = SessionStore(session_key=client.cookies["sessionid"].value)
+        store["auth_started_at"] = (timezone.now() - timedelta(hours=2)).isoformat()
+        store.save()
+        response = client.get("/api/auth/me")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json().get("code"), "session_expired")
+
+    def test_session_version_rejects_session(self):
+        client = self.login(self.reader.email)
+        User.objects.filter(pk=self.reader.pk).update(session_version=2)
+        response = client.get("/api/auth/me")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json().get("code"), "session_revoked")
+
+    def test_admin_can_list_and_revoke_other_sessions(self):
+        admin_client = self.login(self.admin.email)
+        reader_client = self.login(self.reader.email)
+
+        listing = admin_client.get("/api/settings/security/sessions/")
+        self.assertEqual(listing.status_code, 200, listing.data)
+        rows = listing.data["sessions"]
+        self.assertTrue(any(row["user_email"] == self.reader.email for row in rows))
+        target = next(row for row in rows if row["user_email"] == self.reader.email)
+
+        revoked = admin_client.post(f"/api/settings/security/sessions/{target['id']}/revoke/")
+        self.assertEqual(revoked.status_code, 200, revoked.data)
+        response = reader_client.get("/api/auth/me")
+        self.assertEqual(response.status_code, 401)
+
+    def test_sign_out_all_keeps_current_admin_session(self):
+        admin_client = self.login(self.admin.email)
+        reader_client = self.login(self.reader.email)
+
+        response = admin_client.post("/api/settings/security-policy/sign-out-all/")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(admin_client.get("/api/auth/me").status_code, 200)
+        self.assertEqual(reader_client.get("/api/auth/me").status_code, 401)
+
+
+class SecurityPolicyApiTests(TestCase):
+    def setUp(self):
+        from apps.accounts.models import SecuritySettings
+
+        self.client = APIClient()
+        self.admin = make_user("policy-admin@t.local", "administrator")
+        self.admin.set_password("CorrectHorse1!")
+        self.admin.save()
+        self.client.force_authenticate(self.admin)
+        self.policy = SecuritySettings.get_solo()
+
+    def test_get_returns_policy_and_scope_counts(self):
+        response = self.client.get("/api/settings/security-policy/")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIn("password_min_length", response.data)
+        self.assertIn("local_password_accounts", response.data["counts"])
+        self.assertIn("sso_only_accounts", response.data["counts"])
+
+    def test_patch_updates_policy_and_validates_ranges(self):
+        response = self.client.patch(
+            "/api/settings/security-policy/",
+            {"password_min_length": 14, "lockout_max_failures": 6},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.policy.refresh_from_db()
+        self.assertEqual(self.policy.password_min_length, 14)
+        self.assertEqual(self.policy.lockout_max_failures, 6)
+
+        bad = self.client.patch(
+            "/api/settings/security-policy/",
+            {"password_min_length": 2},
+            format="json",
+        )
+        self.assertEqual(bad.status_code, 400)
+
+    def test_non_admin_is_denied(self):
+        reader = make_user("policy-reader@t.local", "reader")
+        reader.set_password("CorrectHorse1!")
+        reader.save()
+        client = APIClient()
+        client.force_authenticate(reader)
+        self.assertEqual(client.get("/api/settings/security-policy/").status_code, 403)
+
+    def test_force_change_skips_sso_only_and_break_glass(self):
+        from apps.accounts.models import User
+
+        local = make_user("force-local@t.local", "reader")
+        local.set_password("CorrectHorse1!")
+        local.save()
+        sso = make_user("force-sso@t.local", "reader")
+        sso.set_unusable_password()
+        sso.save()
+        bg = make_user("force-bg@t.local", "administrator", is_break_glass=True)
+        bg.set_password("CorrectHorse1!")
+        bg.save()
+
+        response = self.client.post(
+            "/api/settings/security-policy/force-password-change/",
+            {"include_break_glass": False},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        local.refresh_from_db()
+        sso.refresh_from_db()
+        bg.refresh_from_db()
+        self.assertTrue(local.must_change_password)
+        self.assertFalse(sso.must_change_password)
+        self.assertFalse(bg.must_change_password)
+
+    def test_unlock_clears_failure_counters(self):
+        from apps.accounts.security import is_locked, record_failure
+
+        email = "unlock-me@t.local"
+        for _ in range(self.policy.lockout_max_failures):
+            record_failure("login", email)
+        self.assertTrue(is_locked("login", email))
+        response = self.client.post(
+            "/api/settings/security-policy/unlock-account/",
+            {"email": email},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertFalse(is_locked("login", email))

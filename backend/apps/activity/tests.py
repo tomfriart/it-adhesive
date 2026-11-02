@@ -61,6 +61,71 @@ class ActivityEndpointTests(TestCase):
         self.assertNotIn("event.0", actions)
 
 
+class ActivityFilterTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.admin = make_user("admin@t.local", "administrator")
+        self.alex = make_user("alex@t.local", "editor")
+        self.jordan = make_user("jordan@t.local", "editor")
+        self.client.force_authenticate(self.admin)
+
+        def entry(action, user, *, label="", obj_type="", ip=None, age_hours=0):
+            row = log_action(
+                action,
+                user=user,
+                object_type=obj_type,
+                object_label=label,
+                ip=ip,
+            )
+            ActivityLog.objects.filter(pk=row.pk).update(
+                created_at=timezone.now() - timedelta(hours=age_hours)
+            )
+            return row
+
+        entry("document.update", self.jordan, label="Disaster Recovery Runbook", obj_type="document", ip="10.20.14.61", age_hours=1)
+        entry("auth.login", self.alex, label="Break-glass sign-in", obj_type="user", ip="203.0.113.42", age_hours=2)
+        entry("vault.reveal", self.jordan, label="VMware vCenter", obj_type="vaultitem", ip="10.20.14.61", age_hours=18)
+        entry("user.role_change", self.alex, label="Sam Okafor", obj_type="user", ip="203.0.113.42", age_hours=30)
+        entry("auth.login_failed", self.alex, label="alex@t.local", obj_type="user", ip="192.0.2.88", age_hours=24 * 10)
+
+    def get(self, query):
+        response = self.client.get(f"/api/activity/?limit=50&{query}")
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()["results"]
+
+    def test_search_matches_action_actor_target_and_ip(self):
+        self.assertEqual([row["action"] for row in self.get("search=role_change")], ["user.role_change"])
+        self.assertTrue(all(row["user_email"] == "jordan@t.local" for row in self.get("search=jordan@t.local")))
+        self.assertEqual([row["action"] for row in self.get("search=Disaster")], ["document.update"])
+        self.assertEqual([row["action"] for row in self.get("search=192.0.2.88")], ["auth.login_failed"])
+
+    def test_ordering_by_action_and_actor(self):
+        asc = [row["action"] for row in self.get("ordering=action")]
+        self.assertEqual(asc, sorted(asc))
+        desc = [row["action"] for row in self.get("ordering=-action")]
+        self.assertEqual(desc, sorted(desc, reverse=True))
+
+        actors = [row["user_email"] for row in self.get("ordering=actor")]
+        self.assertEqual(actors, sorted(actors))
+
+    def test_days_filter(self):
+        recent = self.get("days=7")
+        self.assertEqual(len(recent), 4)
+        self.assertNotIn("auth.login_failed", {row["action"] for row in recent})
+        self.assertEqual(len(self.get("days=0")), 5)
+
+    def test_invalid_ordering_and_days_are_rejected(self):
+        self.assertEqual(
+            self.client.get("/api/activity/?ordering=ip").status_code, 400
+        )
+        self.assertEqual(
+            self.client.get("/api/activity/?days=soon").status_code, 400
+        )
+        self.assertEqual(
+            self.client.get("/api/activity/?days=99999").status_code, 400
+        )
+
+
 class RetentionTests(TestCase):
     def _age(self, entry, days):
         ActivityLog.objects.filter(pk=entry.pk).update(

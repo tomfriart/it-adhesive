@@ -65,6 +65,8 @@ class User(AbstractUser):
     title = models.CharField(max_length=120, blank=True)
     pinned_sidebar = models.JSONField(default=dict, blank=True)
     last_login_ip = models.GenericIPAddressField(null=True, blank=True)
+    password_changed_at = models.DateTimeField(null=True, blank=True)
+    session_version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -246,6 +248,41 @@ class SecuritySettings(models.Model):
         default=False,
         help_text="Require users with a local password to configure TOTP MFA.",
     )
+    require_admin_mfa = models.BooleanField(
+        default=False,
+        help_text="Require administrators to satisfy MFA. Local admins need TOTP; "
+        "SSO-only admins must present an MFA assertion from the identity provider.",
+    )
+    mfa_grace_days = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Days a local user may keep using the app before local MFA enrolment is enforced. 0 = no grace.",
+    )
+
+    password_min_length = models.PositiveSmallIntegerField(default=12)
+    password_require_upper = models.BooleanField(default=False)
+    password_require_lower = models.BooleanField(default=False)
+    password_require_number = models.BooleanField(default=False)
+    password_require_symbol = models.BooleanField(default=False)
+    password_block_common = models.BooleanField(default=True)
+    password_history_count = models.PositiveSmallIntegerField(
+        default=5,
+        help_text="Number of previous passwords that may not be reused. 0 = disabled.",
+    )
+    password_max_age_days = models.PositiveIntegerField(
+        default=0,
+        help_text="Force a password change after this many days. 0 = never.",
+    )
+
+    lockout_enabled = models.BooleanField(default=True)
+    lockout_max_failures = models.PositiveSmallIntegerField(default=10)
+    lockout_window_minutes = models.PositiveSmallIntegerField(default=15)
+    lockout_minutes = models.PositiveSmallIntegerField(default=15)
+
+    session_idle_hours = models.PositiveSmallIntegerField(default=12)
+    session_absolute_hours = models.PositiveIntegerField(
+        default=0,
+        help_text="Maximum session lifetime regardless of activity. 0 = no absolute limit.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -260,6 +297,40 @@ class SecuritySettings(models.Model):
     def get_solo(cls):
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+
+class PasswordHistory(models.Model):
+    """Hashed previous passwords, used to reject reuse."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="password_history")
+    password_hash = models.CharField(max_length=256)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "-created_at"], name="pwd_history_user_created")]
+
+
+class UserSession(models.Model):
+    """Platform session registry for active-session display and revocation."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="platform_sessions")
+    session_key = models.CharField(max_length=64, unique=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=512, blank=True, default="")
+    browser = models.CharField(max_length=80, blank=True, default="")
+    os = models.CharField(max_length=80, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(auto_now=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-last_seen_at"]
+        indexes = [
+            models.Index(fields=["user", "revoked_at"], name="user_session_active"),
+            models.Index(fields=["expires_at"], name="user_session_expires"),
+        ]
 
 
 class OidcIdentity(models.Model):

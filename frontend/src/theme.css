@@ -32,6 +32,9 @@
   --warning-fg: rgb(146 64 14);
   --danger-bg: rgb(254 226 226);
   --danger-fg: rgb(185 28 28);
+
+  --audit-violet-bg: rgb(243 232 255);
+  --audit-violet-fg: rgb(109 40 217);
 }
 
 :root[data-mode="gray"] {
@@ -60,6 +63,9 @@
   --warning-fg: rgb(161 98 7);
   --danger-bg: rgb(252 211 211);
   --danger-fg: rgb(153 27 27);
+
+  --audit-violet-bg: rgb(233 213 255);
+  --audit-violet-fg: rgb(91 33 182);
 }
 
 :root[data-mode="dark"] {
@@ -88,6 +94,9 @@
   --warning-fg: rgb(210 153 34);
   --danger-bg: rgb(248 81 73 / 0.15);
   --danger-fg: rgb(248 81 73);
+
+  --audit-violet-bg: rgb(139 92 246 / 0.18);
+  --audit-violet-fg: rgb(196 181 253);
 }
 
 /* --------------------------------------------------------------------------

@@ -1,8 +1,11 @@
 from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework import serializers
 
-from apps.accounts.models import MFABackupCode, Role, UserGroup
+from apps.accounts.models import MFABackupCode, Role, SecuritySettings, UserGroup
+from apps.accounts.password_policy import record_password_change
 
 User = get_user_model()
 
@@ -11,6 +14,18 @@ class MFASourceMixin:
     """Describe whether MFA is local, asserted by SSO, both, or absent."""
 
     mfa_source = serializers.SerializerMethodField()
+    mfa_grace_until = serializers.SerializerMethodField()
+    password_expired = serializers.SerializerMethodField()
+
+    def get_mfa_grace_until(self, obj):
+        from apps.accounts.security import mfa_grace_until
+
+        return mfa_grace_until(obj)
+
+    def get_password_expired(self, obj):
+        from apps.accounts.password_policy import password_expired
+
+        return password_expired(obj)
 
     def get_mfa_source(self, obj):
         local = bool(obj.mfa_enabled)
@@ -33,6 +48,8 @@ class UserSerializer(MFASourceMixin, serializers.ModelSerializer):
     mfa_source = serializers.SerializerMethodField()
     mfa_required = serializers.SerializerMethodField()
     mfa_setup_required = serializers.SerializerMethodField()
+    mfa_grace_until = serializers.SerializerMethodField()
+    password_expired = serializers.SerializerMethodField()
     has_usable_password = serializers.SerializerMethodField()
     sso_linked = serializers.SerializerMethodField()
 
@@ -42,7 +59,8 @@ class UserSerializer(MFASourceMixin, serializers.ModelSerializer):
             "id", "email", "username", "display_name", "first_name", "last_name",
             "role", "is_break_glass", "mfa_enabled", "mfa_policy",
             "sso_mfa_verified_at", "mfa_source", "mfa_required",
-            "mfa_setup_required", "has_usable_password", "sso_linked", "phone", "title",
+            "mfa_setup_required", "mfa_grace_until", "password_expired",
+            "has_usable_password", "sso_linked", "phone", "title",
             "is_active", "last_login", "must_change_password", "capabilities",
             "organization_ids",
         ]
@@ -50,8 +68,8 @@ class UserSerializer(MFASourceMixin, serializers.ModelSerializer):
             "is_break_glass", "last_login", "must_change_password",
             "role", "is_active", "mfa_enabled", "mfa_policy",
             "sso_mfa_verified_at", "mfa_source", "mfa_required",
-            "mfa_setup_required", "has_usable_password", "sso_linked",
-            "organization_ids",
+            "mfa_setup_required", "mfa_grace_until", "password_expired",
+            "has_usable_password", "sso_linked", "organization_ids",
         ]
 
     def get_mfa_required(self, obj):
@@ -95,6 +113,8 @@ class UserAdminSerializer(MFASourceMixin, serializers.ModelSerializer):
     mfa_source = serializers.SerializerMethodField()
     mfa_required = serializers.SerializerMethodField()
     mfa_setup_required = serializers.SerializerMethodField()
+    mfa_grace_until = serializers.SerializerMethodField()
+    password_expired = serializers.SerializerMethodField()
     has_usable_password = serializers.SerializerMethodField()
     sso_linked = serializers.SerializerMethodField()
     organization_ids = serializers.ListField(
@@ -107,14 +127,16 @@ class UserAdminSerializer(MFASourceMixin, serializers.ModelSerializer):
             "id", "email", "username", "display_name", "first_name", "last_name",
             "role", "password", "is_active", "mfa_enabled", "mfa_policy",
             "sso_mfa_verified_at", "mfa_source", "mfa_required",
-            "mfa_setup_required", "has_usable_password", "sso_linked", "phone", "title",
+            "mfa_setup_required", "mfa_grace_until", "password_expired",
+            "has_usable_password", "sso_linked", "phone", "title",
             "must_change_password", "capabilities", "organization_ids",
             "is_break_glass", "last_login",
         ]
         read_only_fields = [
             "must_change_password", "is_break_glass", "last_login",
             "sso_mfa_verified_at", "mfa_source", "mfa_required",
-            "mfa_setup_required", "has_usable_password", "sso_linked",
+            "mfa_setup_required", "mfa_grace_until", "password_expired",
+            "has_usable_password", "sso_linked",
         ]
 
     def get_mfa_required(self, obj):
@@ -181,7 +203,12 @@ class UserAdminSerializer(MFASourceMixin, serializers.ModelSerializer):
         org_ids = validated_data.pop("organization_ids", None)
         user = User(**validated_data)
         if password:
+            try:
+                validate_password(password, user=user)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError({"password": list(exc.messages)})
             user.set_password(password)
+            record_password_change(user)
         else:
             # Invite flow: no password yet — user must set one via reset.
             user.set_unusable_password()
@@ -200,7 +227,13 @@ class UserAdminSerializer(MFASourceMixin, serializers.ModelSerializer):
         if username:
             instance.username = username
         if password:
+            try:
+                validate_password(password, user=instance)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError({"password": list(exc.messages)})
+            previous_hash = instance.password
             instance.set_password(password)
+            record_password_change(instance, previous_hash)
         instance.save()
         if org_ids is not None:
             self._set_memberships(instance, org_ids)
@@ -304,3 +337,32 @@ class TotpSetupSerializer(serializers.Serializer):
         user.save(update_fields=["mfa_enabled"])
         backup_codes = MFABackupCode.generate(user)
         return {"backup_codes": backup_codes}
+
+
+class SecurityPolicySerializer(serializers.ModelSerializer):
+    """Validated platform authentication policy."""
+
+    class Meta:
+        model = SecuritySettings
+        fields = [
+            "require_local_mfa", "require_admin_mfa", "mfa_grace_days",
+            "password_min_length", "password_require_upper",
+            "password_require_lower", "password_require_number",
+            "password_require_symbol", "password_block_common",
+            "password_history_count", "password_max_age_days",
+            "lockout_enabled", "lockout_max_failures",
+            "lockout_window_minutes", "lockout_minutes",
+            "session_idle_hours", "session_absolute_hours", "updated_at",
+        ]
+        read_only_fields = ["updated_at"]
+        extra_kwargs = {
+            "password_min_length": {"min_value": 8, "max_value": 64},
+            "password_history_count": {"min_value": 0, "max_value": 24},
+            "password_max_age_days": {"min_value": 0, "max_value": 3650},
+            "mfa_grace_days": {"min_value": 0, "max_value": 90},
+            "lockout_max_failures": {"min_value": 3, "max_value": 100},
+            "lockout_window_minutes": {"min_value": 5, "max_value": 1440},
+            "lockout_minutes": {"min_value": 5, "max_value": 1440},
+            "session_idle_hours": {"min_value": 1, "max_value": 168},
+            "session_absolute_hours": {"min_value": 0, "max_value": 8760},
+        }

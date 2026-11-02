@@ -383,9 +383,26 @@ def complete_login(request, code: str, state: str):
     user = provision_user(cfg, claims, token_response)
     assurance = record_login_assurance(user, cfg, claims)
 
-    from django.contrib.auth import login as django_login
+    from apps.accounts.security import sso_mfa_required_for
 
-    django_login(request, user)
+    if sso_mfa_required_for(user, assurance["asserted"]):
+        from apps.activity.models import log_action
+        from apps.core.request import client_ip
+
+        log_action(
+            "auth.oidc_mfa_required",
+            user=user,
+            ip=client_ip(request),
+            changes={"amr": assurance["amr"], "acr": assurance["acr"]},
+        )
+        raise OidcError(
+            "MFA is required for administrator accounts. Enable MFA at your identity provider.",
+            403,
+        )
+
+    from apps.accounts.sessions import establish_session
+
+    establish_session(request, user)
     if not user.is_break_glass:
         user.last_login_ip = _client_ip(request)
         user.save(update_fields=["last_login_ip"])

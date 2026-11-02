@@ -121,6 +121,8 @@ export interface User {
   mfa_source: "none" | "local" | "sso" | "local+sso";
   mfa_required: boolean;
   mfa_setup_required: boolean;
+  mfa_grace_until: string | null;
+  password_expired: boolean;
   has_usable_password: boolean;
   sso_linked: boolean;
   phone: string;
@@ -455,8 +457,51 @@ export interface DashboardOverviewData {
   activity: DashboardActivity[];
 }
 
+export interface SecurityPolicy {
+  require_local_mfa: boolean;
+  require_admin_mfa: boolean;
+  mfa_grace_days: number;
+  password_min_length: number;
+  password_require_upper: boolean;
+  password_require_lower: boolean;
+  password_require_number: boolean;
+  password_require_symbol: boolean;
+  password_block_common: boolean;
+  password_history_count: number;
+  password_max_age_days: number;
+  lockout_enabled: boolean;
+  lockout_max_failures: number;
+  lockout_window_minutes: number;
+  lockout_minutes: number;
+  session_idle_hours: number;
+  session_absolute_hours: number;
+  updated_at: string;
+  counts: {
+    local_password_accounts: number;
+    sso_only_accounts: number;
+    pending_accounts: number;
+    password_expired: number;
+    users_mfa_grace: { id: number; email: string; role: string; until: string }[];
+    sso_admins_without_mfa: { id: number; email: string }[];
+  };
+}
+
+export interface SecuritySession {
+  id: number;
+  user_email: string;
+  ip: string | null;
+  browser: string;
+  os: string;
+  user_agent: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string | null;
+  is_current: boolean;
+}
+
 export interface PlatformSecurityData {
   session_hours: number;
+  session_absolute_hours: number;
   password_min_length: number;
   break_glass_path: string;
   https_enforced: boolean;
@@ -476,7 +521,17 @@ export interface PlatformSecurityData {
     sso: number;
     coverage: number;
     require_local_mfa: boolean;
+    require_admin_mfa: boolean;
+    grace_days: number;
     required_missing: number;
+  };
+  counts: {
+    local_password_accounts: number;
+    sso_only_accounts: number;
+    pending_accounts: number;
+    password_expired: number;
+    users_mfa_grace: { id: number; email: string; role: string; until: string }[];
+    sso_admins_without_mfa: { id: number; email: string }[];
   };
   users_without_mfa: { id: number; email: string; role: string }[];
   users_required_missing_mfa: { id: number; email: string; role: string }[];

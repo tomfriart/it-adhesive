@@ -23,10 +23,12 @@ export function LoginPage({ breakGlass }: { breakGlass: boolean }) {
   }, []);
 
   useEffect(() => {
-    // OIDC callback landing: exchange happens server-side via /api/auth/oidc/login redirect
+    // OIDC callback landing: exchange happens server-side via /api/auth/oidc/login redirect.
     const params = new URLSearchParams(window.location.search);
-    if (params.get("code") && params.get("state")) {
-      // not used — callback is server-side — but keep hook for future client flow
+    if (params.get("error") === "mfa_required") {
+      setError(
+        "Your identity provider did not assert MFA. Administrator sign-in requires MFA at the identity provider."
+      );
     }
   }, []);
 
@@ -88,6 +90,7 @@ export function LoginPage({ breakGlass }: { breakGlass: boolean }) {
           <h1 className="mb-1 text-base font-semibold">
             {breakGlass ? "Local administrator sign-in" : "Sign in"}
           </h1>
+          {error && <div className="mb-3 text-xs text-danger-fg">{error}</div>}
           {showOidc && (
             <>
               <button onClick={startOidc} className="btn-primary mb-3 w-full">
@@ -121,7 +124,6 @@ export function LoginPage({ breakGlass }: { breakGlass: boolean }) {
                   required
                 />
               </div>
-              {error && <div className="text-xs text-danger-fg">{error}</div>}
               <button className="btn-primary w-full" disabled={busy}>
                 {busy ? "Signing in…" : "Sign in"}
               </button>

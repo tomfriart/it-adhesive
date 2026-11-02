@@ -178,6 +178,14 @@ export function AccountSecurityPage() {
           </div>
         )}
 
+        {user.mfa_grace_until && !user.mfa_enabled && !ssoManaged && !user.mfa_required && (
+          <div className="mt-4 rounded-md border border-warning-fg/30 bg-warning-bg px-3 py-2 text-xs text-warning-fg">
+            Local MFA becomes mandatory on{" "}
+            {new Date(user.mfa_grace_until).toLocaleDateString()}. You can set it up now to avoid
+            the deadline.
+          </div>
+        )}
+
         {startingSetup ? (
           <div className="mt-4">
             <MfaEnrollment

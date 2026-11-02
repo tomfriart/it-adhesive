@@ -102,6 +102,7 @@ MIDDLEWARE = [
     "django_otp.middleware.OTPMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "apps.accounts.sessions.SessionPolicyMiddleware",
     "apps.accounts.middleware.LocalPasswordPolicyMiddleware",
     "apps.accounts.middleware.MfaPolicyMiddleware",
     "apps.accounts.middleware.MustChangePasswordMiddleware",
@@ -143,9 +144,10 @@ AUTH_USER_MODEL = "accounts.User"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    # Hard floor; PlatformPasswordValidator enforces the configurable policy.
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "apps.accounts.password_policy.PlatformPasswordValidator"},
 ]
 
 LANGUAGE_CODE = "en-us"
@@ -261,7 +263,7 @@ if not ITADHESIVE_MASTER_KEY:
 # --- Observability -----------------------------------------------------------
 
 GIT_SHA = os.environ.get("GIT_SHA", "unknown")
-APP_VERSION = os.environ.get("APP_VERSION", "1.0.1")
+APP_VERSION = os.environ.get("APP_VERSION", "1.1.0")
 BUILD_DATE = os.environ.get("BUILD_DATE", "")
 APP_CHANNEL = os.environ.get("APP_CHANNEL", "production")
 SLOW_REQUEST_MS = env_int("SLOW_REQUEST_MS", 1000)

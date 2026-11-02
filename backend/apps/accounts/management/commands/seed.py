@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 
 from apps.accounts import oidc as oidc_service
 from apps.accounts.models import Role, User
@@ -25,6 +26,7 @@ class Command(BaseCommand):
             )
             if password:
                 user.set_password(password)
+                user.password_changed_at = timezone.now()
             else:
                 user.set_unusable_password()
             user.save()

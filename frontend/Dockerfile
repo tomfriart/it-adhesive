@@ -11,7 +11,7 @@ RUN npm run build
 # Serve stage
 FROM nginx:1.27-alpine
 ARG GIT_SHA=dev
-ARG APP_VERSION=1.0.1
+ARG APP_VERSION=1.1.0
 ARG BUILD_DATE=unknown
 LABEL org.opencontainers.image.title="IT-Adhesive frontend" \
       org.opencontainers.image.version="${APP_VERSION}" \

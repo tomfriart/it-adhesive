@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 
 ARG GIT_SHA=dev
-ARG APP_VERSION=1.0.1
+ARG APP_VERSION=1.1.0
 ARG BUILD_DATE=unknown
 LABEL org.opencontainers.image.title="IT-Adhesive" \
       org.opencontainers.image.version="${APP_VERSION}" \
