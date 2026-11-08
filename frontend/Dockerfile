@@ -9,7 +9,7 @@ COPY . .
 RUN npm run build
 
 # Serve stage
-FROM nginx:1.27-alpine
+FROM nginx:1.29-alpine
 ARG GIT_SHA=dev
 ARG APP_VERSION=1.1.0
 ARG BUILD_DATE=unknown
